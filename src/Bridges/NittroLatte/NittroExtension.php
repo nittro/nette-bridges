@@ -22,7 +22,7 @@ class NittroExtension extends Extension {
             'param' => ParamNode::create(...),
             'flashes' => FlashesNode::create(...),
             'flashes.target' => FlashTargetNode::create(...),
-            'dynamic' => DynamicNode::create(...),
+            'n:dynamic' => DynamicNode::create(...),
             'errors' => ErrorsNode::create(...),
             'n:errors' => ErrorsNode::create(...),
             'errors.form' => ErrorsNode::create(...),

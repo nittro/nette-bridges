@@ -30,10 +30,13 @@ class DialogNode extends StatementNode {
         $node->type = preg_replace('/^dialog\.?/', '', $tag->name) ?: null;
 
         $node->target = $tag->parser->parseExpression();
+        $tag->parser->stream->tryConsume(':');
         $node->targetValue = !$tag->parser->isEnd()
             ? $tag->parser->parseExpression()
             : new NullNode()
         ;
+
+        $tag->parser->stream->tryConsume(',');
 
         $node->args = !$tag->parser->isEnd()
             ? $tag->parser->parseArguments()
