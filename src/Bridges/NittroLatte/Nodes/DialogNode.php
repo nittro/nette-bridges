@@ -51,6 +51,7 @@ class DialogNode extends StatementNode {
 
         if($tag->parser->stream->tryConsume(':') === null) {
             $node->args = new ArrayNode();
+            $node->targetSnippet = new NullNode();
             return $node;
         }
 
@@ -84,14 +85,16 @@ class DialogNode extends StatementNode {
         // data-dialog='{"self":{"source":"snippet-chovani-content"}}'
         // data-dialog='{"current":true,"dlg--tag":{"type":"form","source":"snippet--content"}}'
 
-        // n:dialog.iframe="email:content, classes => nittro-dialog-wide"
-        // data-dialog='{"dlg-messages-email-content":{"type":"iframe","options":{"classes":"nittro-dialog-wide"}}}'
-
         // n:dialog.form="form"
         // data-dialog='{"dlg-pokladna-form":{"type":"form","source":"snippet-pokladna-form"}}'
 
+        // n:dialog.iframe="email:content, classes => nittro-dialog-wide"
+        // data-dialog='{"dlg-messages-email-content":{"type":"iframe","options":{"classes":"nittro-dialog-wide"}}}'
+
+        // data-dialog='{"dlg-unsentMessages-email-content":{"type":"iframe","options":{"classes":"nittro-dialog-wide"}}}'
+
         // current state:
-        // data-dialog='{"dlg-messages-email":{"type":"iframe","options":{"classes":"nittro-dialog-wide"}}}'
+        // data-dialog='{"dlg-unsentMessages-email-content":{"type":"iframe","options":{"classes":"nittro-dialog-wide"}}}'
 
         $target = $this->target;
         $targetSnippet = $this->targetSnippet;
@@ -100,22 +103,26 @@ class DialogNode extends StatementNode {
             $targetSnippet = $this->keepTargetSnippet;
         }
 
-        if($targetSnippet === null) $targetSnippet = $target;
-
         return $context->format(<<<'PHP'
-            $__dialogId = %3.dump || %4.dump ? %1.node : $this->global->nittro->getDialogId(%1.node); // target
-
+            $__dialogType = %2.node;
             $__dialogOptions = %6.node;
+            
+            $__target = %1.node;
+            $__targetSnippet = %5.node;
+            if($__targetSnippet === null && $__dialogType !== "iframe") $__targetSnippet = $__target;
+            
+            $__dialogId = %3.dump || %4.dump ? $__target : $this->global->nittro->getDialogId($__target); // target
+            if($__dialogType === "iframe") $__dialogId = $this->global->nittro->getDialogId($__target . '-' . $__targetSnippet); // dialog
 
             $__dialogParams = [];
-            if(%2.node) $__dialogParams['type'] = %2.node; // type
-            if(%2.node !== "iframe") $__dialogParams['source'] = $this->global->snippetDriver->getHtmlId(%5.node); // target snippet
+            if($__dialogType) $__dialogParams['type'] = $__dialogType; // type
+            if($__dialogType !== "iframe") $__dialogParams['source'] = $this->global->snippetDriver->getHtmlId($__targetSnippet); // target snippet
             if(%7.dump) $__dialogParams['current'] = %4.dump; // current
             if($__dialogOptions) $__dialogParams['options'] = $__dialogOptions; // options
             
             $__dialogData = [$__dialogId => $__dialogParams];
 
-            echo 'data-dialog="' . %escape(json_encode($__dialogData)) . '"';
+            echo 'data-dialog="' . %escape(json_encode($__dialogData)) . '"'; %0.line
             PHP,
             $this->position,
             $target,
@@ -130,6 +137,7 @@ class DialogNode extends StatementNode {
 
     public function &getIterator(): \Generator {
         yield $this->target;
+        yield $this->dialogType;
         if($this->targetSnippet) yield $this->targetSnippet;
         if($this->keepTarget) yield $this->keepTarget;
         if($this->keepTargetSnippet) yield $this->keepTargetSnippet;
