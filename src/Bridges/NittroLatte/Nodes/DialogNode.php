@@ -13,10 +13,10 @@ use Latte\Compiler\Tag;
 
 class DialogNode extends StatementNode {
     public ExpressionNode $target;
-    public ?ExpressionNode $targetValue;
+    public ?ExpressionNode $targetValue = null;
     public ?ArrayNode $args = null;
 
-    public string $type;
+    public ?string $type = null;
 
     /**
      * @throws CompileException
