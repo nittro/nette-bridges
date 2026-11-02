@@ -9,10 +9,11 @@ use Nittro\Bridges\NittroLatte\Nodes\DialogNode;
 use Nittro\Bridges\NittroLatte\Nodes\DynamicNode;
 use Nittro\Bridges\NittroLatte\Nodes\ErrorsNode;
 use Nittro\Bridges\NittroLatte\Nodes\FlashesNode;
-use Nittro\Bridges\NittroLatte\Nodes\FlashTargetNode;
 use Nittro\Bridges\NittroLatte\Nodes\InputIdNode;
+use Nittro\Bridges\NittroLatte\Nodes\FlashTargetNode;
 use Nittro\Bridges\NittroLatte\Nodes\ParamNode;
 use Nittro\Bridges\NittroLatte\Nodes\SnippetIdNode;
+
 class NittroExtension extends Extension {
     public function getTags(): array {
         return [
@@ -21,7 +22,7 @@ class NittroExtension extends Extension {
             'form.id' => InputIdNode::create(...),
             'param' => ParamNode::create(...),
             'flashes' => FlashesNode::create(...),
-            'flashes.target' => FlashTargetNode::create(...),
+            'n:flashes.target' => FlashTargetNode::create(...),
             'n:dynamic' => DynamicNode::create(...),
             'errors' => ErrorsNode::create(...),
             'n:errors' => ErrorsNode::create(...),
