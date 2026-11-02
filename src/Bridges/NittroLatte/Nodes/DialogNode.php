@@ -7,85 +7,132 @@ use Latte\Compiler\Nodes\AreaNode;
 use Latte\Compiler\Nodes\Php\Expression\ArrayNode;
 use Latte\Compiler\Nodes\Php\ExpressionNode;
 use Latte\Compiler\Nodes\Php\Scalar\NullNode;
+use Latte\Compiler\Nodes\Php\Scalar\StringNode;
 use Latte\Compiler\Nodes\StatementNode;
 use Latte\Compiler\PrintContext;
 use Latte\Compiler\Tag;
 
 class DialogNode extends StatementNode {
     public ExpressionNode $target;
-    public ?ExpressionNode $targetValue = null;
+    public ?ExpressionNode $targetSnippet = null;
+
+    public ?ExpressionNode $keepTarget = null;
+    public ?ExpressionNode $keepTargetSnippet = null;
+
     public ?ArrayNode $args = null;
 
-    public ?string $type = null;
+    public StringNode $dialogType;
+    public ?bool $keep = false;
+    public ?bool $current = false;
+    public ?bool $self = false;
 
     /**
      * @throws CompileException
      */
     public static function create(Tag $tag): self {
         $tag->expectArguments();
+        $tag->outputMode = $tag::OutputKeepIndentation;
         if(!$tag->isNAttribute()) throw new CompileException("Tag {$tag->name} can only be used as n:{$tag->name}");
 
         $node = $tag->node = new self;
 
-        $node->type = preg_replace('/^dialog\.?/', '', $tag->name) ?: null;
+        // "dialog" -> null, "dialog.form" -> "form", "dialog.iframe" -> "iframe"
+        $node->dialogType = new StringNode(preg_replace('/^dialog\.?/', '', $tag->name));
 
-        $node->target = $tag->parser->parseExpression();
-        $tag->parser->stream->tryConsume(':');
-        $node->targetValue = !$tag->parser->isEnd()
-            ? $tag->parser->parseExpression()
-            : new NullNode()
-        ;
+        // n:dialog="@current:..." or n:dialog="@self:..."
+        if($tag->parser->stream->tryConsume('@')) {
+            $node->self = $tag->parser->stream->tryConsume('self') !== null;
+            $node->current = $tag->parser->stream->tryConsume('current') !== null;
+            $node->target = new StringNode($node->self ? "self" : "current");
+        } else {
+            // The normal syntax is n:dialog="target:..."
+            $node->target = $tag->parser->parseExpression();
+        }
 
-        $tag->parser->stream->tryConsume(',');
+        if($tag->parser->stream->tryConsume(':') === null) {
+            $node->args = new ArrayNode();
+            return $node;
+        }
 
-        $node->args = !$tag->parser->isEnd()
-            ? $tag->parser->parseArguments()
-            : new ArrayNode();
-        ;
+        // if there is keep, then the form is
+        if(($node->self || $node->current) && $tag->parser->stream->tryConsume('keep') !== null) {
+            $node->keep = true;
+
+            // n:dialog.form="@current:keep, keepTarget:keepTargetSnippet"
+            $tag->parser->stream->consume(',');
+            $node->keepTarget= $tag->parser->parseExpression();
+            $tag->parser->stream->consume(':');
+            $node->keepTargetSnippet = $tag->parser->parseExpression();
+        } else {
+            // n:dialog="....:targetSnippet"
+            $node->targetSnippet = $tag->parser->parseExpression();
+        }
+
+        // Alternatively, arguments can follow, like
+        // n:dialog.iframe="email:content, classes => nittro-dialog-wide"
+        if(!$tag->parser->isEnd()) {
+            $tag->parser->stream->consume(',');
+            $node->args = $tag->parser->parseArguments();
+        } else $node->args = new ArrayNode();
 
         return $node;
     }
 
     public function print(PrintContext $context): string {
-        return $context->format(
-            <<< PHP
-                \$__dialogSpec = [ %line
-                    'current' => %1.node === '@current',
-                    'self' => %1.node === '@self',
-                    'name' => %1.node,
-                    'source' => %2.node,
-                    'options' => %3.node,
-                    'type' => %4.dump,
-                ];
+        // We are generating something like:
+        // data-dialog='{"dlg-account-settlement-form":{"type":"form","source":"snippet-account-settlement-content","options":{"classes":"nittro-dialog-wide"}}}'
+        // data-dialog='{"self":{"source":"snippet-chovani-content"}}'
+        // data-dialog='{"current":true,"dlg--tag":{"type":"form","source":"snippet--content"}}'
 
-                if((\$__dialogSpec['current'] || \$__dialogSpec['self']) && \$__dialogSpec['source'] === 'keep') {
-                    \$__dialogSpec['name'] = array_shift(\$__dialogSpec['options']);
-                    \$__dialogSpec['source'] = array_shift(\$__dialogSpec['options']);
-                }
+        // n:dialog.iframe="email:content, classes => nittro-dialog-wide"
+        // data-dialog='{"dlg-messages-email-content":{"type":"iframe","options":{"classes":"nittro-dialog-wide"}}}'
 
-                if(!\$__dialogSpec['source'] && \$__dialogSpec['type'] !== 'iframe') \$__dialogSpec['source'] = ltrim(\$__dialogSpec['name'], '@');
+        // n:dialog.form="form"
+        // data-dialog='{"dlg-pokladna-form":{"type":"form","source":"snippet-pokladna-form"}}'
 
-                echo ' data-dialog="' . %escape(json_encode([
-                    'current' => \$__dialogSpec['current'], // true/false
-                    'self' => \$__dialogSpec['self'],       // true/false
-                    \$this->global->nittro->getDialogId(\$__dialogSpec['name']) => [
-                        'type' => \$__dialogSpec['type'] ?? null,
-                        'source' => \$__dialogSpec['source'] ? \$this->global->snippetDriver->getHtmlId(\$__dialogSpec['source']) : null,
-                        'options' => \$__dialogSpec['options'],
-                    ]
-                ])) . '"';
+        // current state:
+        // data-dialog='{"dlg-messages-email":{"type":"iframe","options":{"classes":"nittro-dialog-wide"}}}'
+
+        $target = $this->target;
+        $targetSnippet = $this->targetSnippet;
+        if($this->keep) {
+            $target = $this->keepTarget;
+            $targetSnippet = $this->keepTargetSnippet;
+        }
+
+        if($targetSnippet === null) $targetSnippet = $target;
+
+        return $context->format(<<<'PHP'
+            $__dialogId = %3.dump || %4.dump ? %1.node : $this->global->nittro->getDialogId(%1.node); // target
+
+            $__dialogOptions = %6.node;
+
+            $__dialogParams = [];
+            if(%2.node) $__dialogParams['type'] = %2.node; // type
+            if(%2.node !== "iframe") $__dialogParams['source'] = $this->global->snippetDriver->getHtmlId(%5.node); // target snippet
+            if(%7.dump) $__dialogParams['current'] = %4.dump; // current
+            if($__dialogOptions) $__dialogParams['options'] = $__dialogOptions; // options
+            
+            $__dialogData = [$__dialogId => $__dialogParams];
+
+            echo 'data-dialog="' . %escape(json_encode($__dialogData)) . '"';
             PHP,
             $this->position,
-            $this->target,
-            $this->targetValue,
+            $target,
+            $this->dialogType,
+            $this->self,
+            $this->current,
+            $targetSnippet,
             $this->args,
-            $this->type,
+            $this->keep
         );
     }
 
     public function &getIterator(): \Generator {
         yield $this->target;
-        if($this->targetValue) yield $this->targetValue;
+        if($this->targetSnippet) yield $this->targetSnippet;
+        if($this->keepTarget) yield $this->keepTarget;
+        if($this->keepTargetSnippet) yield $this->keepTargetSnippet;
         if($this->args) yield $this->args;
     }
 }
