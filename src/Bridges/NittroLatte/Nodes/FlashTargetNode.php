@@ -10,7 +10,7 @@ use Latte\Compiler\Tag;
 use Nette\NotImplementedException;
 
 class FlashTargetNode extends StatementNode {
-    public ?ExpressionNode $placementExpression;
+    public ?ExpressionNode $placementExpression = null;
     public bool $isNAttribute;
 
     /**
@@ -31,7 +31,7 @@ class FlashTargetNode extends StatementNode {
         if($this->isNAttribute){
             return $context->format(
                 <<< PHP
-                    echo ' id="', LR\Filters::escapeHtmlAttr(\$this->global->uiControl->getParameterId('flashes')), '"' %line;
+                    echo ' id="', %escape(\$this->global->uiControl->getParameterId('flashes')), '"' %line;
                 PHP . ($this->placementExpression ? <<< PHP
                     echo ' data-flash-placement="', %node, '"'
                 PHP : ''),
@@ -46,6 +46,7 @@ class FlashTargetNode extends StatementNode {
     }
 
     public function &getIterator(): \Generator {
-        yield $this->placementExpression;
+        if($this->placementExpression) yield $this->placementExpression;
+        else false && yield;
     }
 }
