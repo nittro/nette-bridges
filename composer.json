@@ -5,7 +5,8 @@
     "homepage": "https://www.nittro.org/",
     "license": "MIT",
     "authors": [
-        {"name": "Dan Kadera", "email": "me@subsonic.cz"}
+        {"name": "Dan Kadera", "email": "me@subsonic.cz"},
+        {"name": "Matyáš Levíček", "email": "matyas.levicek@levicek.net"}
     ],
     "minimum-stability": "dev",
     "prefer-stable": true,
