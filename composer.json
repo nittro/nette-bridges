@@ -5,19 +5,20 @@
     "homepage": "https://www.nittro.org/",
     "license": "MIT",
     "authors": [
-        {"name": "Dan Kadera", "email": "me@subsonic.cz"}
+        {"name": "Dan Kadera", "email": "me@subsonic.cz"},
+        {"name": "Matyáš Levíček", "email": "matyas.levicek@levicek.net"}
     ],
+    "minimum-stability": "dev",
+    "prefer-stable": true,
     "autoload": {
         "classmap": ["src/"]
     },
     "require": {
-        "php": ">=8.1"
+        "php": ">=8.4"
     },
     "require-dev": {
         "nette/application": "^3.2",
         "nette/di": "^3.2",
-        "latte/latte": "^2.10"
-    },
-    "minimum-stability": "RC",
-    "prefer-stable": true
+        "latte/latte": "^3"
+    }
 }
